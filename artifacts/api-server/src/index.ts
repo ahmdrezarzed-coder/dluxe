@@ -1,5 +1,6 @@
-import app from "./app";
-import { logger } from "./lib/logger";
+import app from "./app.js";
+import { logger } from "./lib/logger.js";
+import { createBot } from "./bot/index.js";
 
 const rawPort = process.env["PORT"];
 
@@ -23,3 +24,24 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 });
+
+// Start Telegram bot
+const botToken = process.env["TELEGRAM_BOT_TOKEN"];
+if (botToken) {
+  try {
+    const bot = createBot();
+    bot.launch().then(() => {
+      logger.info("Telegram bot launched successfully");
+    }).catch((err: unknown) => {
+      logger.error({ err }, "Failed to launch Telegram bot");
+    });
+
+    // Graceful shutdown
+    process.once("SIGINT", () => bot.stop("SIGINT"));
+    process.once("SIGTERM", () => bot.stop("SIGTERM"));
+  } catch (err) {
+    logger.error({ err }, "Failed to create Telegram bot");
+  }
+} else {
+  logger.warn("TELEGRAM_BOT_TOKEN not set — bot not started");
+}
