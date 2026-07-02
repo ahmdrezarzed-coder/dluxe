@@ -24,3 +24,4 @@ timeoutMs = 20000
 [userenv.shared]
 ADMIN_USERNAME = "dluxestudio_ir"
 BOT_NAME = "dluxestudio"
+ADMIN_ID = "7619878119"
