@@ -8,7 +8,7 @@ export async function handleStart(ctx: BotContext) {
 
   const welcomeText = admin
     ? `سلام ${name} عزیز! 👋\n\nخوش اومدی به پنل مدیریت نمونه کارها.\n\nاز منوی زیر می‌تونی نمونه کارها رو مدیریت کنی 👇`
-    : `سلام ${name} عزیز! 👋\n\nبه ربات نمونه کارهای من خوش اومدی.\n\nاز منوی زیر می‌تونی نمونه کارهای ما رو مشاهده کنی 👇`;
+    : `سلام ${name} عزیز! 👋\n\nبه ربات نمونه کارهای من خوش اومدی.\n\nاز منوی زیر می‌تونی نمونه کارهای من رو مشاهده کنی 👇`;
 
   await ctx.reply(welcomeText, admin ? adminMenuKeyboard() : mainMenuKeyboard());
 }
