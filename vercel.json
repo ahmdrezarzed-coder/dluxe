@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "buildCommand": "pnpm install && pnpm --filter @workspace/api-server run build",
+  "installCommand": "pnpm install",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "artifacts/api-server/dist/**",
+      "memory": 512,
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api/index" }
+  ]
+}

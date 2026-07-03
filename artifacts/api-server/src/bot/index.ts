@@ -1,4 +1,5 @@
 import { Telegraf, session } from "telegraf";
+import type { MiddlewareFn } from "telegraf";
 import type { BotContext } from "./context.js";
 import type { SessionData } from "./session.js";
 import { handleStart } from "./handlers/start.js";
@@ -42,12 +43,16 @@ import { mainMenuKeyboard, adminMenuKeyboard, MATERIAL_CATEGORY_LIST } from "./k
 import { db, categoriesTable } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 
-export function createBot(): Telegraf<BotContext> {
+export function createBot(
+  sessionMiddleware?: MiddlewareFn<BotContext>,
+): Telegraf<BotContext> {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required");
 
   const bot = new Telegraf<BotContext>(token);
-  bot.use(session({ defaultSession: (): SessionData => ({}) }));
+  bot.use(
+    sessionMiddleware ?? session({ defaultSession: (): SessionData => ({}) }),
+  );
 
   // ─── Commands ────────────────────────────────────────────────────
   bot.start(handleStart);
