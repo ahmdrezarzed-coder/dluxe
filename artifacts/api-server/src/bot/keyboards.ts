@@ -1,20 +1,50 @@
 import { Markup } from "telegraf";
 import type { Category, Work } from "@workspace/db";
 
+// ─── Main Menus ──────────────────────────────────────────────────────────────
+
 export function mainMenuKeyboard() {
   return Markup.keyboard([
-    ["🎨 مشاهده نمونه کارها", "📂 دسته‌بندی‌ها"],
-    ["ℹ️ درباره ما", "📞 تماس با ما"],
+    ["📱 ارتباط با ما", "ℹ️ درباره ما"],
+    ["🔑 تماس مستقیم"],
+    ["🗂️ نمونه کارها", "🏗️ خدمات مهندسی"],
+    ["🏪 مصالح فروشان برتر"],
   ]).resize();
 }
 
 export function adminMenuKeyboard() {
   return Markup.keyboard([
-    ["🎨 مشاهده نمونه کارها", "📂 دسته‌بندی‌ها"],
+    ["📱 ارتباط با ما", "ℹ️ درباره ما"],
+    ["🔑 تماس مستقیم"],
+    ["🗂️ نمونه کارها", "🏗️ خدمات مهندسی"],
+    ["🏪 مصالح فروشان برتر"],
     ["➕ افزودن نمونه کار", "🗂 مدیریت نمونه کارها"],
     ["📁 مدیریت دسته‌بندی‌ها", "❌ لغو"],
   ]).resize();
 }
+
+// ─── Submenus ─────────────────────────────────────────────────────────────────
+
+export function servicesKeyboard() {
+  return Markup.keyboard([
+    ["🧮 محاسبه خدمات مهندسی"],
+    ["📋 تعرفه خدمات مهندسی"],
+    ["↩️ منوی اصلی"],
+  ]).resize();
+}
+
+export function materialsKeyboard() {
+  return Markup.keyboard([
+    ["🛋️ دکوراسیون داخلی"],
+    ["🚪 درب و پنجره"],
+    ["🧱 مصالح ساختمانی"],
+    ["🔧 آهن آلات"],
+    ["🔩 تأسیسات ساختمانی"],
+    ["↩️ منوی اصلی"],
+  ]).resize();
+}
+
+// ─── Portfolio / Category Keyboards ──────────────────────────────────────────
 
 export function categoriesInlineKeyboard(categories: Category[]) {
   if (categories.length === 0) {

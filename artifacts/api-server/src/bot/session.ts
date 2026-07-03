@@ -1,5 +1,6 @@
 export interface SessionData {
   step?: string;
+  awaitingDirectMessage?: boolean;
   newWork?: {
     title?: string;
     description?: string;

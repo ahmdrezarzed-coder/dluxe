@@ -19,7 +19,17 @@ import {
   handleSessionStep,
   handleSelectCategory,
 } from "./handlers/admin.js";
+import { handleAbout } from "./handlers/about.js";
+import { handleContact } from "./handlers/contact.js";
+import { handleDirectContact, forwardDirectMessage } from "./handlers/direct.js";
+import {
+  handleServices,
+  handleServicesCalc,
+  handleServicesTariff,
+} from "./handlers/services.js";
+import { handleMaterials, handleMaterialCategory } from "./handlers/materials.js";
 import { isAdmin } from "./helpers.js";
+import { mainMenuKeyboard, adminMenuKeyboard } from "./keyboards.js";
 import { db, categoriesTable } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 
@@ -31,13 +41,12 @@ export function createBot(): Telegraf<BotContext> {
 
   const bot = new Telegraf<BotContext>(token);
 
-  // In-memory session (per-user, cleared on restart — acceptable for single instance)
+  // In-memory session (per-user, cleared on restart)
   bot.use(session({ defaultSession: (): SessionData => ({}) }));
 
   // ─── Commands ───────────────────────────────────────────────────
   bot.start(handleStart);
 
-  // Let anyone discover their numeric Telegram ID (needed to set ADMIN_ID)
   bot.command("myid", async (ctx) => {
     const id = ctx.from?.id;
     const username = ctx.from?.username ? `@${ctx.from.username}` : "بدون username";
@@ -72,8 +81,15 @@ export function createBot(): Telegraf<BotContext> {
     await handleAddCategory(ctx);
   });
 
-  // ─── Keyboard Button Handlers ────────────────────────────────────
-  bot.hears("🎨 مشاهده نمونه کارها", async (ctx) => {
+  // ─── Main Menu Buttons ───────────────────────────────────────────
+
+  bot.hears("ℹ️ درباره ما", handleAbout);
+
+  bot.hears("📱 ارتباط با ما", handleContact);
+
+  bot.hears("🔑 تماس مستقیم", handleDirectContact);
+
+  bot.hears("🗂️ نمونه کارها", async (ctx) => {
     const categories = await db.select().from(categoriesTable);
     if (categories.length === 0) {
       await showAllWorks(ctx);
@@ -82,21 +98,40 @@ export function createBot(): Telegraf<BotContext> {
     }
   });
 
-  bot.hears("📂 دسته‌بندی‌ها", handleListCategories);
+  bot.hears("🏗️ خدمات مهندسی", handleServices);
 
-  bot.hears("ℹ️ درباره ما", async (ctx) => {
+  bot.hears("🏪 مصالح فروشان برتر", handleMaterials);
+
+  bot.hears("↩️ منوی اصلی", async (ctx) => {
+    ctx.session.awaitingDirectMessage = false;
+    const admin = isAdmin(ctx);
     await ctx.reply(
-      "🎨 *درباره ما*\n\nما یک استودیو طراحی خلاقانه هستیم که با اشتیاق پروژه‌های بصری منحصربه‌فرد خلق می‌کنیم.\n\nبرای مشاهده نمونه کارها از منو استفاده کنید 👇",
-      { parse_mode: "Markdown" },
+      "به منوی اصلی بازگشتید 🏠",
+      admin ? adminMenuKeyboard() : mainMenuKeyboard(),
     );
   });
 
-  bot.hears("📞 تماس با ما", async (ctx) => {
-    await ctx.reply(
-      "📞 *تماس با ما*\n\nبرای مشاوره و سفارش پروژه با ما در ارتباط باشید:\n\n📱 @dluxestudio\\_ir",
-      { parse_mode: "Markdown" },
-    );
-  });
+  // ─── Services Submenu ────────────────────────────────────────────
+
+  bot.hears("🧮 محاسبه خدمات مهندسی", handleServicesCalc);
+  bot.hears("📋 تعرفه خدمات مهندسی", handleServicesTariff);
+
+  // ─── Materials Submenu ───────────────────────────────────────────
+
+  const materialCategories = [
+    "🛋️ دکوراسیون داخلی",
+    "🚪 درب و پنجره",
+    "🧱 مصالح ساختمانی",
+    "🔧 آهن آلات",
+    "🔩 تأسیسات ساختمانی",
+  ];
+  for (const cat of materialCategories) {
+    bot.hears(cat, async (ctx) => {
+      await handleMaterialCategory(ctx, cat);
+    });
+  }
+
+  // ─── Admin Keyboard Buttons ──────────────────────────────────────
 
   bot.hears("➕ افزودن نمونه کار", async (ctx) => {
     if (!isAdmin(ctx)) return;
@@ -113,7 +148,21 @@ export function createBot(): Telegraf<BotContext> {
     await handleAddCategory(ctx);
   });
 
+  // ─── Legacy buttons (backward compat) ───────────────────────────
+
+  bot.hears("🎨 مشاهده نمونه کارها", async (ctx) => {
+    const categories = await db.select().from(categoriesTable);
+    if (categories.length === 0) {
+      await showAllWorks(ctx);
+    } else {
+      await handleViewPortfolio(ctx);
+    }
+  });
+
+  bot.hears("📂 دسته‌بندی‌ها", handleListCategories);
+
   // ─── Inline Callback Actions ─────────────────────────────────────
+
   bot.action(/^cat_(\d+)$/, async (ctx) => {
     const catId = parseInt(ctx.match[1] ?? "0", 10);
     await handleCategoryWorks(ctx, catId);
@@ -150,8 +199,13 @@ export function createBot(): Telegraf<BotContext> {
     await ctx.answerCbQuery();
   });
 
-  // ─── Message Handler (session steps + photos) ────────────────────
+  // ─── Message Handler (direct message forwarding + session steps) ─
   bot.on("message", async (ctx) => {
+    // If user is in "تماس مستقیم" mode, forward the message to admin
+    if (ctx.session.awaitingDirectMessage) {
+      const handled = await forwardDirectMessage(ctx);
+      if (handled) return;
+    }
     await handleSessionStep(ctx);
   });
 
