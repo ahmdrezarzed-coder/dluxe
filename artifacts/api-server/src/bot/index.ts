@@ -5,7 +5,6 @@ import { handleStart } from "./handlers/start.js";
 import {
   handleViewPortfolio,
   handleCategoryByName,
-  handleListCategories,
   showAllWorks,
 } from "./handlers/portfolio.js";
 import {
@@ -19,6 +18,16 @@ import {
   handleSessionStep,
   handleSelectCategory,
 } from "./handlers/admin.js";
+import {
+  handleAddVendor,
+  handleSelectVendorCategory,
+  handleAdminVendors,
+  handleDeleteVendor,
+  handleConfirmDeleteVendor,
+  handleCancelDeleteVendor,
+  handleEditVendorName,
+  handleVendorSessionStep,
+} from "./handlers/vendor-admin.js";
 import { handleAbout } from "./handlers/about.js";
 import { handleContact } from "./handlers/contact.js";
 import { handleDirectContact, forwardDirectMessage } from "./handlers/direct.js";
@@ -29,17 +38,9 @@ import {
 } from "./handlers/services.js";
 import { handleMaterials, handleMaterialCategory } from "./handlers/materials.js";
 import { isAdmin } from "./helpers.js";
-import { mainMenuKeyboard, adminMenuKeyboard } from "./keyboards.js";
+import { mainMenuKeyboard, adminMenuKeyboard, MATERIAL_CATEGORY_LIST } from "./keyboards.js";
 import { db, categoriesTable } from "@workspace/db";
 import { logger } from "../lib/logger.js";
-
-const MATERIAL_CATEGORIES = [
-  "🛋️ دکوراسیون داخلی",
-  "🚪 درب و پنجره",
-  "🧱 مصالح ساختمانی",
-  "🔧 آهن آلات",
-  "🔩 تأسیسات ساختمانی",
-];
 
 export function createBot(): Telegraf<BotContext> {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
@@ -63,7 +64,7 @@ export function createBot(): Telegraf<BotContext> {
   bot.command("help", async (ctx) => {
     const admin = isAdmin(ctx);
     const text = admin
-      ? `*دستورات ادمین:*\n\n/start — شروع\n/addwork — افزودن نمونه کار\n/myworks — مدیریت نمونه کارها\n/addcat — افزودن دسته‌بندی\n/myid — آی‌دی عددی من`
+      ? `*دستورات ادمین:*\n\n/start — شروع\n/addwork — افزودن نمونه کار\n/myworks — مدیریت نمونه کارها\n/addcat — افزودن دسته‌بندی\n/addvendor — افزودن فروشنده\n/myvendors — مدیریت فروشندگان\n/myid — آی‌دی عددی من`
       : `*دستورات:*\n\n/start — شروع\n/help — راهنما`;
     await ctx.reply(text, { parse_mode: "Markdown" });
   });
@@ -79,6 +80,14 @@ export function createBot(): Telegraf<BotContext> {
   bot.command("addcat", async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
     await handleAddCategory(ctx);
+  });
+  bot.command("addvendor", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
+    await handleAddVendor(ctx);
+  });
+  bot.command("myvendors", async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
+    await handleAdminVendors(ctx);
   });
 
   // ─── Main Menu Buttons ────────────────────────────────────────────
@@ -100,7 +109,7 @@ export function createBot(): Telegraf<BotContext> {
   bot.hears("📋 تعرفه خدمات مهندسی", handleServicesTariff);
 
   // ─── Materials Submenu ────────────────────────────────────────────
-  for (const cat of MATERIAL_CATEGORIES) {
+  for (const cat of MATERIAL_CATEGORY_LIST) {
     bot.hears(cat, async (ctx) => { await handleMaterialCategory(ctx, cat); });
   }
 
@@ -111,7 +120,7 @@ export function createBot(): Telegraf<BotContext> {
     await ctx.reply("🏠 منوی اصلی:", admin ? adminMenuKeyboard() : mainMenuKeyboard());
   });
 
-  // ─── Admin Keyboard Buttons ───────────────────────────────────────
+  // ─── Admin: Works ─────────────────────────────────────────────────
   bot.hears("➕ افزودن نمونه کار", async (ctx) => {
     if (!isAdmin(ctx)) return;
     await handleAddWork(ctx);
@@ -125,10 +134,19 @@ export function createBot(): Telegraf<BotContext> {
     await handleAddCategory(ctx);
   });
 
-  // ─── Inline Callback Actions ──────────────────────────────────────
+  // ─── Admin: Vendors ───────────────────────────────────────────────
+  bot.hears("➕ افزودن فروشنده", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    await handleAddVendor(ctx);
+  });
+  bot.hears("🏬 مدیریت فروشندگان", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    await handleAdminVendors(ctx);
+  });
+
+  // ─── Inline Callbacks: Works ──────────────────────────────────────
   bot.action(/^select_cat_(\d+)$/, async (ctx) => {
-    const catId = parseInt(ctx.match[1] ?? "0", 10);
-    await handleSelectCategory(ctx, catId);
+    await handleSelectCategory(ctx, parseInt(ctx.match[1] ?? "0", 10));
   });
   bot.action(/^edit_(\d+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
@@ -143,10 +161,28 @@ export function createBot(): Telegraf<BotContext> {
     await handleConfirmDelete(ctx, parseInt(ctx.match[1] ?? "0", 10));
   });
   bot.action("cancel_delete", handleCancelDelete);
+
+  // ─── Inline Callbacks: Vendors ────────────────────────────────────
+  bot.action(/^vcat_(.+)$/, async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
+    await handleSelectVendorCategory(ctx, ctx.match[1] ?? "");
+  });
+  bot.action(/^vedit_(\d+)$/, async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
+    await handleEditVendorName(ctx, parseInt(ctx.match[1] ?? "0", 10));
+  });
+  bot.action(/^vdelete_(\d+)$/, async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
+    await handleDeleteVendor(ctx, parseInt(ctx.match[1] ?? "0", 10));
+  });
+  bot.action(/^vconfirm_delete_(\d+)$/, async (ctx) => {
+    if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
+    await handleConfirmDeleteVendor(ctx, parseInt(ctx.match[1] ?? "0", 10));
+  });
+  bot.action("vcancel_delete", handleCancelDeleteVendor);
   bot.action("noop", async (ctx) => { await ctx.answerCbQuery(); });
 
   // ─── Message Handler ──────────────────────────────────────────────
-  // Priority: direct message mode → portfolio category match → admin session steps
   bot.on("message", async (ctx) => {
     // 1. Direct contact forwarding mode
     if (ctx.session.awaitingDirectMessage) {
@@ -161,7 +197,11 @@ export function createBot(): Telegraf<BotContext> {
       if (catHandled) return;
     }
 
-    // 3. Admin session steps (add work, add category, etc.)
+    // 3. Vendor admin session steps
+    const vendorHandled = await handleVendorSessionStep(ctx);
+    if (vendorHandled) return;
+
+    // 4. Work/category admin session steps
     await handleSessionStep(ctx);
   });
 

@@ -12,6 +12,15 @@ export interface SessionData {
     name?: string;
     emoji?: string;
   };
+  newVendor?: {
+    category?: string;
+    name?: string;
+    address?: string;
+    imageFileId?: string;
+    website?: string;
+  };
   editWorkId?: number;
   deleteWorkId?: number;
+  editVendorId?: number;
+  deleteVendorId?: number;
 }

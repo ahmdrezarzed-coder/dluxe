@@ -1,24 +1,58 @@
+import { Markup } from "telegraf";
+import { db, vendorsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import type { BotContext } from "../context.js";
-import { materialsKeyboard, mainMenuKeyboard } from "../keyboards.js";
+import { materialsKeyboard } from "../keyboards.js";
 
 export async function handleMaterials(ctx: BotContext) {
   await ctx.reply(
-    `🏪 *مصالح فروشان برتر*\n\nلطفاً دسته‌بندی مورد نظر را انتخاب کنید:`,
+    "🏪 *مصالح فروشان برتر*\n\nلطفاً دسته‌بندی مورد نظر را انتخاب کنید:",
     { parse_mode: "Markdown", ...materialsKeyboard() },
   );
 }
 
-const categoryInfo: Record<string, string> = {
-  "🛋️ دکوراسیون داخلی": `🛋️ *دکوراسیون داخلی*\n\nلیست معتبرترین فروشندگان دکوراسیون داخلی به زودی اضافه می‌شود.\n\nبرای معرفی فروشندگان برتر با ما تماس بگیرید:\n☎️ 09120592962`,
-  "🚪 درب و پنجره": `🚪 *درب و پنجره*\n\nلیست معتبرترین فروشندگان درب و پنجره به زودی اضافه می‌شود.\n\nبرای معرفی فروشندگان برتر با ما تماس بگیرید:\n☎️ 09120592962`,
-  "🧱 مصالح ساختمانی": `🧱 *مصالح ساختمانی*\n\nلیست معتبرترین فروشندگان مصالح ساختمانی به زودی اضافه می‌شود.\n\nبرای معرفی فروشندگان برتر با ما تماس بگیرید:\n☎️ 09120592962`,
-  "🔧 آهن آلات": `🔧 *آهن آلات*\n\nلیست معتبرترین فروشندگان آهن آلات به زودی اضافه می‌شود.\n\nبرای معرفی فروشندگان برتر با ما تماس بگیرید:\n☎️ 09120592962`,
-  "🔩 تأسیسات ساختمانی": `🔩 *تأسیسات ساختمانی*\n\nلیست معتبرترین فروشندگان تأسیسات ساختمانی به زودی اضافه می‌شود.\n\nبرای معرفی فروشندگان برتر با ما تماس بگیرید:\n☎️ 09120592962`,
-};
+export async function handleMaterialCategory(ctx: BotContext, category: string): Promise<boolean> {
+  const vendors = await db
+    .select()
+    .from(vendorsTable)
+    .where(eq(vendorsTable.category, category))
+    .orderBy(vendorsTable.sortOrder, vendorsTable.createdAt);
 
-export async function handleMaterialCategory(ctx: BotContext, category: string) {
-  const info = categoryInfo[category];
-  if (!info) return false;
-  await ctx.reply(info, { parse_mode: "Markdown", ...materialsKeyboard() });
+  if (vendors.length === 0) {
+    await ctx.reply(
+      `${category}\n\nهنوز فروشنده‌ای در این دسته‌بندی ثبت نشده است.\n\nبرای اطلاعات بیشتر با ما تماس بگیرید:\n☎️ 09120592962`,
+      materialsKeyboard(),
+    );
+    return true;
+  }
+
+  await ctx.reply(
+    `${category} — ${vendors.length} فروشنده`,
+    materialsKeyboard(),
+  );
+
+  for (const vendor of vendors) {
+    const lines: string[] = [`🏪 *${vendor.name}*`];
+    if (vendor.address) lines.push(`📍 ${vendor.address}`);
+
+    const caption = lines.join("\n");
+    const keyboard = vendor.website
+      ? Markup.inlineKeyboard([[Markup.button.url("🌐 مشاهده سایت", vendor.website)]])
+      : undefined;
+
+    if (vendor.imageFileId) {
+      await ctx.replyWithPhoto(vendor.imageFileId, {
+        caption,
+        parse_mode: "Markdown",
+        ...(keyboard ? { reply_markup: keyboard.reply_markup } : {}),
+      });
+    } else {
+      await ctx.reply(caption, {
+        parse_mode: "Markdown",
+        ...(keyboard ? { reply_markup: keyboard.reply_markup } : {}),
+      });
+    }
+  }
+
   return true;
 }

@@ -19,7 +19,9 @@ export function adminMenuKeyboard() {
     ["🗂️ نمونه کارها", "🏗️ خدمات مهندسی"],
     ["🏪 مصالح فروشان برتر"],
     ["➕ افزودن نمونه کار", "🗂 مدیریت نمونه کارها"],
-    ["📁 مدیریت دسته‌بندی‌ها", "❌ لغو"],
+    ["📁 مدیریت دسته‌بندی‌ها"],
+    ["➕ افزودن فروشنده", "🏬 مدیریت فروشندگان"],
+    ["❌ لغو"],
   ]).resize();
 }
 
@@ -118,4 +120,39 @@ export function skipKeyboard() {
 
 export function cancelKeyboard() {
   return Markup.keyboard([["❌ لغو"]]).resize();
+}
+
+// ─── Vendor Admin Keyboards ───────────────────────────────────────────────────
+
+export function adminVendorActionsKeyboard(vendorId: number) {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback("✏️ ویرایش نام", `vedit_${vendorId}`),
+      Markup.button.callback("🗑 حذف", `vdelete_${vendorId}`),
+    ],
+  ]);
+}
+
+export function confirmDeleteVendorKeyboard(vendorId: number) {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback("✅ بله، حذف شود", `vconfirm_delete_${vendorId}`),
+      Markup.button.callback("❌ خیر، برگشت", "vcancel_delete"),
+    ],
+  ]);
+}
+
+export const MATERIAL_CATEGORY_LIST = [
+  "🛋️ دکوراسیون داخلی",
+  "🚪 درب و پنجره",
+  "🧱 مصالح ساختمانی",
+  "🔧 آهن آلات",
+  "🔩 تأسیسات ساختمانی",
+];
+
+export function vendorCategorySelectKeyboard() {
+  const rows = MATERIAL_CATEGORY_LIST.map((cat) => [
+    Markup.button.callback(cat, `vcat_${cat}`),
+  ]);
+  return Markup.inlineKeyboard(rows);
 }

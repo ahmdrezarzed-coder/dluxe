@@ -27,3 +27,18 @@ export const worksTable = pgTable("works", {
 export const insertWorkSchema = createInsertSchema(worksTable).omit({ id: true, createdAt: true });
 export type InsertWork = z.infer<typeof insertWorkSchema>;
 export type Work = typeof worksTable.$inferSelect;
+
+export const vendorsTable = pgTable("vendors", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  address: text("address").notNull().default(""),
+  imageFileId: text("image_file_id"),
+  website: text("website"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const insertVendorSchema = createInsertSchema(vendorsTable).omit({ id: true, createdAt: true });
+export type InsertVendor = z.infer<typeof insertVendorSchema>;
+export type Vendor = typeof vendorsTable.$inferSelect;
