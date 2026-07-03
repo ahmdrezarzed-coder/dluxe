@@ -46,6 +46,18 @@ export function materialsKeyboard() {
 
 // ─── Portfolio / Category Keyboards ──────────────────────────────────────────
 
+/** Reply keyboard for portfolio category navigation (matches reference bot) */
+export function portfolioKeyboard(categories: Category[]) {
+  const buttons = categories.map((cat) => `${cat.emoji} ${cat.name}`);
+  const rows: string[][] = [];
+  for (let i = 0; i < buttons.length; i += 2) {
+    rows.push(buttons.slice(i, i + 2));
+  }
+  rows.push(["↩️ منوی اصلی"]);
+  return Markup.keyboard(rows).resize();
+}
+
+/** Legacy inline keyboard – still used for admin category selection when adding a work */
 export function categoriesInlineKeyboard(categories: Category[]) {
   if (categories.length === 0) {
     return Markup.inlineKeyboard([

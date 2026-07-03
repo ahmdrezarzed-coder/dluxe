@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { BotContext } from "../context.js";
 import { isAdmin } from "../helpers.js";
 import {
-  categoriesInlineKeyboard,
+  portfolioKeyboard,
   workActionKeyboard,
   adminWorkActionsKeyboard,
   mainMenuKeyboard,
@@ -20,30 +20,34 @@ export async function handleViewPortfolio(ctx: BotContext) {
   }
 
   await ctx.reply(
-    "📂 لطفاً یک دسته‌بندی را انتخاب کنید:",
-    categoriesInlineKeyboard(categories),
+    "🗂️ *دسته مورد نظر را انتخاب کنید:*",
+    { parse_mode: "Markdown", ...portfolioKeyboard(categories) },
   );
+}
+
+export async function handleCategoryByName(ctx: BotContext, text: string): Promise<boolean> {
+  const categories = await db.select().from(categoriesTable);
+  const match = categories.find((c) => `${c.emoji} ${c.name}` === text);
+  if (!match) return false;
+  await handleCategoryWorks(ctx, match.id);
+  return true;
 }
 
 export async function handleCategoryWorks(ctx: BotContext, categoryId: number) {
   const admin = isAdmin(ctx);
-  const works = await db
-    .select()
-    .from(worksTable)
-    .where(eq(worksTable.categoryId, categoryId))
-    .orderBy(worksTable.sortOrder, worksTable.createdAt);
 
   const [category] = await db
     .select()
     .from(categoriesTable)
     .where(eq(categoriesTable.id, categoryId));
 
-  if (!category) {
-    if ("answerCbQuery" in ctx) await (ctx as any).answerCbQuery("دسته‌بندی یافت نشد!");
-    return;
-  }
+  if (!category) return;
 
-  if ("answerCbQuery" in ctx) await (ctx as any).answerCbQuery();
+  const works = await db
+    .select()
+    .from(worksTable)
+    .where(eq(worksTable.categoryId, categoryId))
+    .orderBy(worksTable.sortOrder, worksTable.createdAt);
 
   if (works.length === 0) {
     await ctx.reply(
@@ -94,7 +98,7 @@ export async function showAllWorks(ctx: BotContext) {
     return;
   }
 
-  await ctx.reply(`🎨 *نمونه کارها* — ${works.length} پروژه`, {
+  await ctx.reply(`🗂️ *نمونه کارها* — ${works.length} پروژه`, {
     parse_mode: "Markdown",
   });
 
@@ -139,12 +143,8 @@ export async function handleListCategories(ctx: BotContext) {
     return;
   }
 
-  const list = categories
-    .map((cat) => `${cat.emoji} *${cat.name}*`)
-    .join("\n");
-
-  await ctx.reply(`📂 *دسته‌بندی‌ها:*\n\n${list}`, {
-    parse_mode: "Markdown",
-    ...categoriesInlineKeyboard(categories),
-  });
+  await ctx.reply(
+    "🗂️ *دسته مورد نظر را انتخاب کنید:*",
+    { parse_mode: "Markdown", ...portfolioKeyboard(categories) },
+  );
 }

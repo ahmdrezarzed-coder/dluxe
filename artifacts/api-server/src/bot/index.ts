@@ -4,7 +4,7 @@ import type { SessionData } from "./session.js";
 import { handleStart } from "./handlers/start.js";
 import {
   handleViewPortfolio,
-  handleCategoryWorks,
+  handleCategoryByName,
   handleListCategories,
   showAllWorks,
 } from "./handlers/portfolio.js";
@@ -33,25 +33,29 @@ import { mainMenuKeyboard, adminMenuKeyboard } from "./keyboards.js";
 import { db, categoriesTable } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 
+const MATERIAL_CATEGORIES = [
+  "🛋️ دکوراسیون داخلی",
+  "🚪 درب و پنجره",
+  "🧱 مصالح ساختمانی",
+  "🔧 آهن آلات",
+  "🔩 تأسیسات ساختمانی",
+];
+
 export function createBot(): Telegraf<BotContext> {
   const token = process.env["TELEGRAM_BOT_TOKEN"];
-  if (!token) {
-    throw new Error("TELEGRAM_BOT_TOKEN is required");
-  }
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is required");
 
   const bot = new Telegraf<BotContext>(token);
-
-  // In-memory session (per-user, cleared on restart)
   bot.use(session({ defaultSession: (): SessionData => ({}) }));
 
-  // ─── Commands ───────────────────────────────────────────────────
+  // ─── Commands ────────────────────────────────────────────────────
   bot.start(handleStart);
 
   bot.command("myid", async (ctx) => {
     const id = ctx.from?.id;
     const username = ctx.from?.username ? `@${ctx.from.username}` : "بدون username";
     await ctx.reply(
-      `آی‌دی عددی شما: \`${id}\`\nUsername: ${username}\n\nبرای تنظیم دسترسی ادمین، این عدد را به عنوان ADMIN_ID در تنظیمات محیطی ذخیره کنید.`,
+      `آی‌دی عددی شما: \`${id}\`\nUsername: ${username}`,
       { parse_mode: "Markdown" },
     );
   });
@@ -59,153 +63,105 @@ export function createBot(): Telegraf<BotContext> {
   bot.command("help", async (ctx) => {
     const admin = isAdmin(ctx);
     const text = admin
-      ? `*دستورات ادمین:*\n\n/start — شروع\n/addwork — افزودن نمونه کار\n/myworks — مدیریت نمونه کارها\n/addcat — افزودن دسته‌بندی\n/portfolio — مشاهده نمونه کارها\n/myid — آی‌دی عددی من`
-      : `*دستورات:*\n\n/start — شروع\n/portfolio — مشاهده نمونه کارها\n/help — راهنما`;
+      ? `*دستورات ادمین:*\n\n/start — شروع\n/addwork — افزودن نمونه کار\n/myworks — مدیریت نمونه کارها\n/addcat — افزودن دسته‌بندی\n/myid — آی‌دی عددی من`
+      : `*دستورات:*\n\n/start — شروع\n/help — راهنما`;
     await ctx.reply(text, { parse_mode: "Markdown" });
   });
 
-  bot.command("portfolio", handleViewPortfolio);
-
   bot.command("addwork", async (ctx) => {
-    if (!isAdmin(ctx)) { await ctx.reply("⛔️ شما دسترسی به این بخش ندارید."); return; }
+    if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
     await handleAddWork(ctx);
   });
-
   bot.command("myworks", async (ctx) => {
-    if (!isAdmin(ctx)) { await ctx.reply("⛔️ شما دسترسی به این بخش ندارید."); return; }
+    if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
     await handleAdminWorks(ctx);
   });
-
   bot.command("addcat", async (ctx) => {
-    if (!isAdmin(ctx)) { await ctx.reply("⛔️ شما دسترسی به این بخش ندارید."); return; }
+    if (!isAdmin(ctx)) { await ctx.reply("⛔️ دسترسی ندارید."); return; }
     await handleAddCategory(ctx);
   });
 
-  // ─── Main Menu Buttons ───────────────────────────────────────────
-
+  // ─── Main Menu Buttons ────────────────────────────────────────────
   bot.hears("ℹ️ درباره ما", handleAbout);
-
   bot.hears("📱 ارتباط با ما", handleContact);
-
   bot.hears("🔑 تماس مستقیم", handleDirectContact);
 
   bot.hears("🗂️ نمونه کارها", async (ctx) => {
     const categories = await db.select().from(categoriesTable);
-    if (categories.length === 0) {
-      await showAllWorks(ctx);
-    } else {
-      await handleViewPortfolio(ctx);
-    }
+    if (categories.length === 0) await showAllWorks(ctx);
+    else await handleViewPortfolio(ctx);
   });
 
   bot.hears("🏗️ خدمات مهندسی", handleServices);
-
   bot.hears("🏪 مصالح فروشان برتر", handleMaterials);
 
-  bot.hears("↩️ منوی اصلی", async (ctx) => {
-    ctx.session.awaitingDirectMessage = false;
-    const admin = isAdmin(ctx);
-    await ctx.reply(
-      "به منوی اصلی بازگشتید 🏠",
-      admin ? adminMenuKeyboard() : mainMenuKeyboard(),
-    );
-  });
-
-  // ─── Services Submenu ────────────────────────────────────────────
-
+  // ─── Services Submenu ─────────────────────────────────────────────
   bot.hears("🧮 محاسبه خدمات مهندسی", handleServicesCalc);
   bot.hears("📋 تعرفه خدمات مهندسی", handleServicesTariff);
 
-  // ─── Materials Submenu ───────────────────────────────────────────
-
-  const materialCategories = [
-    "🛋️ دکوراسیون داخلی",
-    "🚪 درب و پنجره",
-    "🧱 مصالح ساختمانی",
-    "🔧 آهن آلات",
-    "🔩 تأسیسات ساختمانی",
-  ];
-  for (const cat of materialCategories) {
-    bot.hears(cat, async (ctx) => {
-      await handleMaterialCategory(ctx, cat);
-    });
+  // ─── Materials Submenu ────────────────────────────────────────────
+  for (const cat of MATERIAL_CATEGORIES) {
+    bot.hears(cat, async (ctx) => { await handleMaterialCategory(ctx, cat); });
   }
 
-  // ─── Admin Keyboard Buttons ──────────────────────────────────────
+  // ─── Back to main menu ────────────────────────────────────────────
+  bot.hears("↩️ منوی اصلی", async (ctx) => {
+    ctx.session.awaitingDirectMessage = false;
+    const admin = isAdmin(ctx);
+    await ctx.reply("🏠 منوی اصلی:", admin ? adminMenuKeyboard() : mainMenuKeyboard());
+  });
 
+  // ─── Admin Keyboard Buttons ───────────────────────────────────────
   bot.hears("➕ افزودن نمونه کار", async (ctx) => {
     if (!isAdmin(ctx)) return;
     await handleAddWork(ctx);
   });
-
   bot.hears("🗂 مدیریت نمونه کارها", async (ctx) => {
     if (!isAdmin(ctx)) return;
     await handleAdminWorks(ctx);
   });
-
   bot.hears("📁 مدیریت دسته‌بندی‌ها", async (ctx) => {
     if (!isAdmin(ctx)) return;
     await handleAddCategory(ctx);
   });
 
-  // ─── Legacy buttons (backward compat) ───────────────────────────
-
-  bot.hears("🎨 مشاهده نمونه کارها", async (ctx) => {
-    const categories = await db.select().from(categoriesTable);
-    if (categories.length === 0) {
-      await showAllWorks(ctx);
-    } else {
-      await handleViewPortfolio(ctx);
-    }
-  });
-
-  bot.hears("📂 دسته‌بندی‌ها", handleListCategories);
-
-  // ─── Inline Callback Actions ─────────────────────────────────────
-
-  bot.action(/^cat_(\d+)$/, async (ctx) => {
-    const catId = parseInt(ctx.match[1] ?? "0", 10);
-    await handleCategoryWorks(ctx, catId);
-  });
-
+  // ─── Inline Callback Actions ──────────────────────────────────────
   bot.action(/^select_cat_(\d+)$/, async (ctx) => {
     const catId = parseInt(ctx.match[1] ?? "0", 10);
     await handleSelectCategory(ctx, catId);
   });
-
   bot.action(/^edit_(\d+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
-    const workId = parseInt(ctx.match[1] ?? "0", 10);
-    await handleEditWork(ctx, workId);
+    await handleEditWork(ctx, parseInt(ctx.match[1] ?? "0", 10));
   });
-
   bot.action(/^delete_(\d+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
-    const workId = parseInt(ctx.match[1] ?? "0", 10);
-    await handleDeleteWork(ctx, workId);
+    await handleDeleteWork(ctx, parseInt(ctx.match[1] ?? "0", 10));
   });
-
   bot.action(/^confirm_delete_(\d+)$/, async (ctx) => {
     if (!isAdmin(ctx)) { await ctx.answerCbQuery("⛔️ دسترسی ندارید"); return; }
-    const workId = parseInt(ctx.match[1] ?? "0", 10);
-    await handleConfirmDelete(ctx, workId);
+    await handleConfirmDelete(ctx, parseInt(ctx.match[1] ?? "0", 10));
   });
+  bot.action("cancel_delete", handleCancelDelete);
+  bot.action("noop", async (ctx) => { await ctx.answerCbQuery(); });
 
-  bot.action("cancel_delete", async (ctx) => {
-    await handleCancelDelete(ctx);
-  });
-
-  bot.action("noop", async (ctx) => {
-    await ctx.answerCbQuery();
-  });
-
-  // ─── Message Handler (direct message forwarding + session steps) ─
+  // ─── Message Handler ──────────────────────────────────────────────
+  // Priority: direct message mode → portfolio category match → admin session steps
   bot.on("message", async (ctx) => {
-    // If user is in "تماس مستقیم" mode, forward the message to admin
+    // 1. Direct contact forwarding mode
     if (ctx.session.awaitingDirectMessage) {
       const handled = await forwardDirectMessage(ctx);
       if (handled) return;
     }
+
+    // 2. Portfolio category name match (reply keyboard navigation)
+    const text = ctx.message && "text" in ctx.message ? ctx.message.text : null;
+    if (text) {
+      const catHandled = await handleCategoryByName(ctx, text);
+      if (catHandled) return;
+    }
+
+    // 3. Admin session steps (add work, add category, etc.)
     await handleSessionStep(ctx);
   });
 
